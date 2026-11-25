@@ -1,0 +1,64 @@
+{
+  "variant": "3",
+  "labels_in_order": [
+    "scratch",
+    "crease_tear",
+    "wear"
+  ],
+  "source_to_target": {
+    "big scratch": "scratch",
+    "small scratch": "scratch",
+    "tiny scratch": "scratch",
+    "big crease": "crease_tear",
+    "small crease": "crease_tear",
+    "big tear": "crease_tear",
+    "small tear": "crease_tear",
+    "corner wear": "wear",
+    "edge wear": "wear"
+  },
+  "empty_policy": "include",
+  "other_policy": "exclude_entire_source_if_any_variant_contains_other",
+  "splits": {
+    "train": {
+      "total_images": 6006,
+      "exported": 5871,
+      "excluded": {
+        "source_contains_other": 135
+      },
+      "images_with_label": {
+        "crease_tear": 1529,
+        "scratch": 780,
+        "wear": 2027
+      },
+      "all_zero_labels": 2736
+    },
+    "valid": {
+      "total_images": 250,
+      "exported": 248,
+      "excluded": {
+        "source_contains_other": 2
+      },
+      "images_with_label": {
+        "crease_tear": 64,
+        "scratch": 50,
+        "wear": 111
+      },
+      "all_zero_labels": 91
+    },
+    "test": {
+      "total_images": 120,
+      "exported": 120,
+      "excluded": {},
+      "images_with_label": {
+        "crease_tear": 25,
+        "scratch": 20,
+        "wear": 50
+      },
+      "all_zero_labels": 60
+    }
+  },
+  "warnings": [
+    "No annotations does not necessarily mean undamaged.",
+    "Source-name matching is heuristic, not image-level deduplication."
+  ]
+}

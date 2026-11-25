@@ -1,0 +1,72 @@
+{
+  "variant": "5",
+  "labels_in_order": [
+    "crease",
+    "scratch",
+    "tear",
+    "corner_wear",
+    "edge_wear"
+  ],
+  "source_to_target": {
+    "big crease": "crease",
+    "small crease": "crease",
+    "big scratch": "scratch",
+    "small scratch": "scratch",
+    "tiny scratch": "scratch",
+    "big tear": "tear",
+    "small tear": "tear",
+    "corner wear": "corner_wear",
+    "edge wear": "edge_wear"
+  },
+  "empty_policy": "include",
+  "other_policy": "exclude_entire_source_if_any_variant_contains_other",
+  "splits": {
+    "train": {
+      "total_images": 6006,
+      "exported": 5871,
+      "excluded": {
+        "source_contains_other": 135
+      },
+      "images_with_label": {
+        "corner_wear": 1529,
+        "crease": 1257,
+        "edge_wear": 1386,
+        "scratch": 780,
+        "tear": 475
+      },
+      "all_zero_labels": 2736
+    },
+    "valid": {
+      "total_images": 250,
+      "exported": 248,
+      "excluded": {
+        "source_contains_other": 2
+      },
+      "images_with_label": {
+        "corner_wear": 93,
+        "crease": 50,
+        "edge_wear": 79,
+        "scratch": 50,
+        "tear": 23
+      },
+      "all_zero_labels": 91
+    },
+    "test": {
+      "total_images": 120,
+      "exported": 120,
+      "excluded": {},
+      "images_with_label": {
+        "corner_wear": 39,
+        "crease": 19,
+        "edge_wear": 38,
+        "scratch": 20,
+        "tear": 10
+      },
+      "all_zero_labels": 60
+    }
+  },
+  "warnings": [
+    "No annotations does not necessarily mean undamaged.",
+    "Source-name matching is heuristic, not image-level deduplication."
+  ]
+}

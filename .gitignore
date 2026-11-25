@@ -1,0 +1,21 @@
+# Large directories
+/results/
+/results_640/
+
+# Virtual environments
+.venv/
+venv/
+
+# PyCharm
+.idea/
+
+# Python cache
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Environment variables
+.env
+
+# macOS
+.DS_Store
