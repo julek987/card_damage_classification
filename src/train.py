@@ -24,7 +24,7 @@ import torchvision
 from torch import nn
 from torch.utils.data import DataLoader
 
-from dataset import CardDamageDataset, check_split_leakage, load_metadata
+from dataset import CardDamageDataset, check_split_leakage, load_metadata, RESIZE_MODES
 from evaluate import (evaluate_predictions, file_sha256, get_device, predict,
                       save_predictions, select_thresholds)
 from models import MODEL_NAMES, classifier_head, create_model
@@ -73,7 +73,14 @@ def write_history(output: Path, history: list[dict]) -> None:
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--model", choices=MODEL_NAMES, required=True)
-    parser.add_argument("--variant", choices=(3, 5), type=int, required=True)
+    parser.add_argument("--variant", choices=(3, 5), type=int, required=True,
+                        help="For personal cards use 3; for Graid use 3 or 5")
+    parser.add_argument("--dataset", choices=("graid", "own"), default="graid",
+                        help="Training dataset; default retains legacy Graid behavior")
+    parser.add_argument("--own-root", type=Path, default=Path("data/processed/wlasne_karty_v1"),
+                        help="Root of prepared personal dataset")
+    parser.add_argument("--resize-mode", choices=RESIZE_MODES, default=None,
+                        help="Default: pad for personal cards, stretch for Graid")
     parser.add_argument("--epochs", type=int, default=15)
     parser.add_argument("--patience", type=int, default=5,
                         help="Early stop based on validation macro-average precision")
@@ -105,16 +112,22 @@ def main():
     if args.run_name and ("/" in args.run_name or "\\" in args.run_name or args.run_name in (".", "..")):
         parser.error("run-name must not contain directory separators")
 
+    if args.dataset == "own" and args.variant != 3:
+        parser.error("The personal dataset has 3 labels. Use --variant 3")
+    resize_mode = args.resize_mode or ("pad" if args.dataset == "own" else "stretch")
     seed_everything(args.seed)
     device = get_device(args.device)
-    metadata = load_metadata(args.processed_root, args.variant)
+    metadata = load_metadata(args.processed_root, args.variant, args.dataset, args.own_root)
     labels = metadata["labels_in_order"]
-    unique_sources = check_split_leakage(args.processed_root, args.variant, labels)
+    unique_sources = check_split_leakage(args.processed_root, args.variant, labels,
+                                         args.dataset, args.own_root)
 
     train_ds = CardDamageDataset(args.raw_root, args.processed_root,
-                                 args.variant, "train", labels, args.image_size)
+                                 args.variant, "train", labels, args.image_size,
+                                 args.dataset, args.own_root, resize_mode)
     valid_ds = CardDamageDataset(args.raw_root, args.processed_root,
-                                 args.variant, "valid", labels, args.image_size)
+                                 args.variant, "valid", labels, args.image_size,
+                                 args.dataset, args.own_root, resize_mode)
     # Test images are intentionally not read or evaluated here.
     loader_config = dict(batch_size=args.batch_size, num_workers=args.num_workers,
                          pin_memory=(device.type == "cuda"))
@@ -139,14 +152,16 @@ def main():
     optimizer = torch.optim.AdamW(parameters, lr=args.lr, weight_decay=args.weight_decay)
     criterion = nn.BCEWithLogitsLoss(pos_weight=torch.tensor(weights, device=device, dtype=torch.float32))
 
-    run_name = args.run_name or f"{args.model}_v{args.variant}_seed{args.seed}"
+    default_prefix = "own_" if args.dataset == "own" else ""
+    run_name = args.run_name or f"{default_prefix}{args.model}_v{args.variant}_seed{args.seed}"
     output_dir = args.results_root / run_name
     if output_dir.exists() and (output_dir / "best.pt").exists():
         raise FileExistsError(f"Results for {run_name} already exist. Use --run-name for a new run")
     output_dir.mkdir(parents=True, exist_ok=True)
 
     paths = {
-        split: args.processed_root / f"labels_{args.variant}" / f"{split}.csv"
+        split: ((args.own_root / "classification" / f"{split}.csv") if args.dataset == "own"
+                else (args.processed_root / f"labels_{args.variant}" / f"{split}.csv"))
         for split in ("train", "valid", "test")
     }
     hashes = {split: file_sha256(path) for split, path in paths.items()}
@@ -166,7 +181,8 @@ def main():
     config = {k: str(v) if isinstance(v, Path) else v for k, v in config.items()}
     (output_dir / "config.json").write_text(json.dumps(config, indent=2, ensure_ascii=False), encoding="utf-8")
 
-    print(f"Run={run_name} | device={device} | train={len(train_ds)} | valid={len(valid_ds)}")
+    print(f"Run={run_name} | dataset={args.dataset} | resize={resize_mode} | "
+          f"device={device} | train={len(train_ds)} | valid={len(valid_ds)}")
     print(f"Labels={labels}; pos_weight={np.round(weights, 3)}")
     best_score, best_epoch = -float("inf"), 0
     patience_left = args.patience
@@ -199,6 +215,7 @@ def main():
             patience_left = args.patience
             checkpoint = {
                 "model_name": args.model, "variant": args.variant,
+                "dataset_kind": args.dataset, "resize_mode": resize_mode,
                 "labels": labels, "image_size": args.image_size,
                 "epoch": epoch, "best_valid_macro_ap": best_score,
                 "thresholds": chosen_thresholds, "csv_hashes": hashes,
@@ -207,6 +224,7 @@ def main():
             torch.save(checkpoint, checkpoint_path)
             metrics["epoch"] = epoch
             metrics["split"] = "valid"
+            metrics["dataset_kind"] = args.dataset
             metrics["forward_seconds_per_image"] = valid["forward_seconds_per_image"]
             (output_dir / "validation_metrics.json").write_text(
                 json.dumps(metrics, indent=2, ensure_ascii=False), encoding="utf-8"
@@ -220,7 +238,9 @@ def main():
                 break
     print(f"Best epoch: {best_epoch}, valid macroAP: {best_score:.4f}")
     print(f"Checkpoint: {checkpoint_path}")
-    print(f"Final test (ONCE, after fixing setup): python src/evaluate.py --checkpoint {checkpoint_path}")
+    additional = f" --own-root {args.own_root}" if args.dataset == "own" else ""
+    print(f"Final test (ONCE, after fixing setup): "
+          f"python src/classification/evaluate.py --checkpoint {checkpoint_path}{additional}")
 
 
 if __name__ == "__main__":

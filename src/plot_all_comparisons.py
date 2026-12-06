@@ -114,7 +114,9 @@ def check_summary(summary: list[dict], runs: list[dict]):
 
 def plot_grouped_metric_grid(summary_map: dict, metrics: tuple, output: Path,
                              title: str, formats: str, dpi: int):
-    fig, axes = plt.subplots(2, 3, figsize=(15, 9), constrained_layout=True)
+    fig, axes = plt.subplots(len(VARIANTS), 3,
+                             figsize=(15, 4.7 * len(VARIANTS)),
+                             constrained_layout=True, squeeze=False)
     for i, variant in enumerate(VARIANTS):
         for j, (field, display) in enumerate(metrics):
             ax = axes[i, j]
@@ -197,7 +199,15 @@ def aggregated_per_class(per_class_rows, output_dir: Path, formats: str, dpi: in
 
     lookup = {(int(r["variant"]), r["class"], r["model"]): r for r in output_rows}
     for variant in VARIANTS:
-        classes = PREFERRED_CLASSES[variant]
+        present = {key[1] for key in lookup if key[0] == variant}
+        if present == set(PREFERRED_CLASSES.get(variant, ())):
+            classes = PREFERRED_CLASSES[variant]
+        elif present == {"scratch", "crease", "whitening"}:
+            classes = ("scratch", "crease", "whitening")
+        else:
+            classes = tuple(sorted(present))
+        if not classes:
+            continue
         for field, display, file_name in (("f1", "F1", "per_class_f1"),
                                           ("average_precision", "Average Precision", "per_class_ap")):
             fig, ax = plt.subplots(figsize=(max(9, len(classes) * 2.2), 5.8), constrained_layout=True)
@@ -366,6 +376,18 @@ def main():
     out = args.output_dir or root / "comparison_plots"
     summary = read_csv(root / "comparison_summary.csv")
     runs = read_csv(root / "comparison_runs.csv")
+    # Personal cards have only the 3-class configuration, unlike Graid (3 and 5).
+    # Do not silently mix comparisons from different datasets in the same results root.
+    datasets = {row.get("dataset_kind") or "graid" for row in summary}
+    if len(datasets) != 1:
+        raise ValueError(f"Mixed datasets in {root}: {sorted(datasets)}. "
+                         "Use a separate --results-root for each dataset.")
+    available = tuple(sorted({int_variant(row.get("variant")) for row in summary
+                              if int_variant(row.get("variant")) is not None}))
+    if not available:
+        raise ValueError("No valid class variants in comparison_summary.csv")
+    global VARIANTS
+    VARIANTS = available
     check_summary(summary, runs)
     summary_map = {(int_variant(r.get("variant")), r.get("model")): r for r in summary}
     out.mkdir(parents=True, exist_ok=True)

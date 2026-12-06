@@ -173,6 +173,9 @@ def main():
     parser.add_argument("--device", choices=("auto", "cpu", "cuda", "mps"), default="auto")
     parser.add_argument("--batch-size", type=int, default=8)
     parser.add_argument("--num-workers", type=int, default=0)
+    parser.add_argument("--dataset", choices=("auto", "graid", "own"), default="auto",
+                        help="Infer data format from checkpoint (recommended)")
+    parser.add_argument("--own-root", type=Path, default=Path("data/processed/wlasne_karty_v1"))
     parser.add_argument("--raw-root", type=Path, default=Path("data/raw"))
     parser.add_argument("--processed-root", type=Path, default=Path("data/processed"))
     parser.add_argument("--allow-csv-changes", action="store_true", help="NOT for thesis experiments")
@@ -182,18 +185,24 @@ def main():
     # weights_only=True prevents arbitrary Python object unpickling.
     checkpoint = torch.load(args.checkpoint, map_location="cpu", weights_only=True)
     variant = int(checkpoint["variant"])
-    metadata = load_metadata(args.processed_root, variant)
+    dataset_kind = checkpoint.get("dataset_kind", "graid")  # Old Graid checkpoints still work.
+    if args.dataset != "auto" and args.dataset != dataset_kind:
+        raise ValueError(f"Checkpoint belongs to {dataset_kind!r}, but --dataset={args.dataset!r}")
+    resize_mode = checkpoint.get("resize_mode", "stretch")
+    metadata = load_metadata(args.processed_root, variant, dataset_kind, args.own_root)
     labels = metadata["labels_in_order"]
     if labels != checkpoint["labels"]:
         raise ValueError("Label order differs from checkpoint")
-    check_split_leakage(args.processed_root, variant, labels)
-    csv_path = args.processed_root / f"labels_{variant}" / f"{args.split}.csv"
+    check_split_leakage(args.processed_root, variant, labels, dataset_kind, args.own_root)
+    csv_path = ((args.own_root / "classification" / f"{args.split}.csv") if dataset_kind == "own"
+                else (args.processed_root / f"labels_{variant}" / f"{args.split}.csv"))
     actual_hash = file_sha256(csv_path)
     old_hash = checkpoint["csv_hashes"][args.split]
     if actual_hash != old_hash and not args.allow_csv_changes:
         raise ValueError(f"CSV changed since training: {csv_path}. Do not evaluate different data")
     dataset = CardDamageDataset(args.raw_root, args.processed_root, variant, args.split,
-                                labels, checkpoint["image_size"])
+                                labels, checkpoint["image_size"], dataset_kind,
+                                args.own_root, resize_mode)
     device = get_device(args.device)
     loader = DataLoader(dataset, batch_size=args.batch_size, shuffle=False,
                         num_workers=args.num_workers, pin_memory=(device.type == "cuda"))
@@ -207,6 +216,8 @@ def main():
         "split": args.split,
         "model": checkpoint["model_name"],
         "variant": variant,
+        "dataset_kind": dataset_kind,
+        "resize_mode": resize_mode,
         "best_epoch": checkpoint["epoch"],
         "validation_selected_thresholds": checkpoint["thresholds"],
         "forward_seconds_per_image": predictions["forward_seconds_per_image"],
@@ -218,7 +229,8 @@ def main():
     output.write_text(json.dumps(metrics, ensure_ascii=False, indent=2), encoding="utf-8")
     save_predictions(output_dir / f"{args.split}_predictions.csv", dataset.rows,
                      labels, predictions["targets"], predictions["probabilities"], checkpoint["thresholds"])
-    print(f"{args.split.upper()} | {metrics['model']} | labels_{variant} | device={device}")
+    print(f"{args.split.upper()} | {metrics['model']} | {dataset_kind} | "
+          f"labels_{variant} | device={device}")
     print(f"macro-F1={metrics['macro_f1']:.4f}, micro-F1={metrics['micro_f1']:.4f}, "
           f"macro-AP={metrics['macro_average_precision']}")
     print(f"Saved: {output} and {args.split}_predictions.csv")
