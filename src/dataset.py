@@ -150,7 +150,7 @@ class PadToSquare:
     def __call__(self, image: Image.Image) -> Image.Image:
         return ImageOps.pad(image, (self.size, self.size),
                             method=Image.Resampling.BILINEAR,
-                            color=(127, 127, 127), centering=(0.5, 0.5))
+                            color=(255, 255, 255), centering=(0.5, 0.5))
 
 
 def make_transform(image_size: int, resize_mode: str = "stretch"):
@@ -159,7 +159,7 @@ def make_transform(image_size: int, resize_mode: str = "stretch"):
     if resize_mode not in RESIZE_MODES:
         raise ValueError(f"Unknown resize mode: {resize_mode}")
     if resize_mode == "pad":
-        # Preserve card proportions, adding neutral-gray borders as required.
+        # Preserve card proportions, adding white borders as required.
         resize = PadToSquare(image_size)
     else:
         resize = transforms.Resize((image_size, image_size),
