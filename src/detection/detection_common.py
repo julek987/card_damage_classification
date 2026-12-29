@@ -30,7 +30,7 @@ NAMES = {
     5: ("crease", "scratch", "tear", "corner_wear", "edge_wear"),
 }
 OWN_NAMES = ("scratch", "crease", "whitening")
-DETECTORS = ("yolo11n", "fasterrcnn", "retinanet")
+DETECTORS = ("yolo11n", "yolo11s", "yolo26n", "yolo26s", "fasterrcnn", "retinanet")
 
 
 def label_names(dataset: str, variant: int) -> list[str]:

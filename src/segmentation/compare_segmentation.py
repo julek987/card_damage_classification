@@ -31,7 +31,7 @@ def main():
     a.results_root = (a.results_root or PROJECT_ROOT / ('results/segmentation_own' if a.dataset=='own' else 'results/segmentation')).resolve()
     rows,classes=[],[]
     for variant in ((3,) if a.dataset=='own' else (3,5)):
-        for model in ('yolo11n_seg','maskrcnn'):
+        for model in ('yolo11n_seg', 'yolo11s_seg', 'yolo26n_seg', 'yolo26s_seg', 'maskrcnn'):
             name=f"{model}_{'own_' if a.dataset=='own' else ''}v{variant}_seed{a.seed}"
             filepath=a.results_root/name/f'{a.split}_metrics.json'
             if not filepath.exists():

@@ -85,7 +85,7 @@ def main():
     dev=device_of(a.device)
     image_size=int(conf['image_size'])
     print(f'Evaluate {architecture} v{variant} | {a.split}={len(dataset)} | {dev}')
-    if architecture=='yolo11n_seg':
+    if architecture in ('yolo11n_seg', 'yolo11s_seg', 'yolo26n_seg', 'yolo26s_seg'):
         checkpoint=run_dir/'weights/best.pt'
         if not checkpoint.is_file():
             raise FileNotFoundError(checkpoint)

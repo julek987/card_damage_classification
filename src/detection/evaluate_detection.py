@@ -109,7 +109,7 @@ def main():
     print(f"EVAL | model={model_name} v{variant} | split={args.split} "
           f"| images={len(dataset)} | device={device}", flush=True)
 
-    if model_name == "yolo11n":
+    if model_name in ("yolo11n", "yolo11s", "yolo26n", "yolo26s"):
         preds, infer_seconds, count = predict_yolo(
             run_dir, dataset, device, size, nms, threshold, max_det)
         time_method = "wall_time_per_image_including_YOLO_preprocess_postprocess"
